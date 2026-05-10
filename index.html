@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Operación Kafarna — Presupuesto</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #21262d;
+      --border: #30363d;
+      --primary: #f78166;
+      --primary-dark: #da3633;
+      --accent: #ffa657;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --ok: #3fb950;
+      --danger: #f85149;
+      --info: #58a6ff;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .header-logo { font-size: 1.8rem; }
+    .header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .header .sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+
+    /* ── Nav tabs ── */
+    .nav {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      padding: 0 1rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav::-webkit-scrollbar { display: none; }
+    .nav-btn {
+      padding: 0.7rem 1.1rem;
+      border: none;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.84rem;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      transition: color .2s, border-color .2s;
+    }
+    .nav-btn:hover { color: var(--text); }
+    .nav-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    /* ── Main ── */
+    .main { padding: 1.5rem; max-width: 1200px; margin: 0 auto; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+    }
+    .card-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: var(--muted);
+      margin-bottom: .5rem;
+    }
+    .card-val { font-size: 1.7rem; font-weight: 700; }
+    .card-val.neg { color: var(--danger); }
+    .card-val.pos { color: var(--ok); }
+    .card-val.blue { color: var(--info); }
+    .card-val.orange { color: var(--accent); }
+    .card-hint { font-size: .72rem; color: var(--muted); margin-top: .2rem; }
+
+    /* ── Grids ── */
+    .g4 { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media(max-width:768px) { .g2 { grid-template-columns: 1fr; } }
+
+    /* ── Section title ── */
+    .sec-title {
+      font-size: .95rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      padding-bottom: .5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Forms ── */
+    .fg { margin-bottom: .9rem; }
+    label { display: block; font-size: .78rem; color: var(--muted); margin-bottom: .3rem; }
+    input, select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: .55rem .75rem;
+      border-radius: 6px;
+      font-size: .875rem;
+      transition: border-color .2s;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.6); }
+
+    /* ── Buttons ── */
+    .btn {
+      padding: .55rem 1.2rem;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-size: .84rem;
+      font-weight: 500;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:hover { opacity: .85; }
+    .btn-red    { background: var(--primary-dark); color: #fff; }
+    .btn-green  { background: #238636; color: #fff; }
+    .btn-orange { background: var(--accent); color: #1a1a1a; }
+    .btn-ghost  { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+
+    /* ── List items ── */
+    .list-wrap {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      max-height: 440px;
+      overflow-y: auto;
+    }
+    .list-wrap::-webkit-scrollbar { width: 5px; }
+    .list-wrap::-webkit-scrollbar-track { background: var(--surface); }
+    .list-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .li {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      padding: .7rem .9rem;
+      border-bottom: 1px solid var(--border);
+      transition: background .15s;
+    }
+    .li:last-child { border-bottom: none; }
+    .li:hover { background: var(--surface2); }
+    .li-desc { flex: 1; font-size: .875rem; }
+    .li-sub { font-size: .72rem; color: var(--muted); margin-top: .1rem; }
+    .li-tag {
+      font-size: .72rem;
+      color: var(--muted);
+      background: var(--surface2);
+      padding: .18rem .55rem;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+    .li-amt { font-weight: 600; min-width: 90px; text-align: right; white-space: nowrap; }
+    .li-amt.r { color: var(--danger); }
+    .li-amt.g { color: var(--ok); }
+    .del-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      padding: .2rem .3rem;
+      border-radius: 4px;
+      font-size: .95rem;
+      transition: color .2s;
+      flex-shrink: 0;
+    }
+    .del-btn:hover { color: var(--danger); }
+
+    /* ── Empty state ── */
+    .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; font-size: .875rem; }
+
+    /* ── Totals bar ── */
+    .totals-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 1.5rem;
+      padding: .6rem .9rem;
+      background: var(--surface2);
+      border-radius: 6px;
+      margin-top: .6rem;
+      font-size: .82rem;
+    }
+    .totals-bar span { color: var(--muted); }
+    .totals-bar .tr { color: var(--danger); font-weight: 600; }
+    .totals-bar .tg { color: var(--ok); font-weight: 600; }
+    .badge { display: inline-block; padding: .18rem .55rem; border-radius: 12px; font-size: .72rem; background: var(--surface2); color: var(--muted); }
+
+    /* ── Filter bar ── */
+    .fbar { display: flex; gap: .6rem; margin-bottom: .9rem; }
+    .fbar input, .fbar select { flex: 1; }
+
+    /* ── Chart ── */
+    .chart-box { position: relative; }
+    .chart-box.h300 { height: 300px; }
+    .chart-box.h400 { height: 400px; }
+
+    /* ── Mode buttons ── */
+    .mode-bar { display: flex; gap: .4rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .mode-btn {
+      padding: .35rem .85rem;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: .78rem;
+      transition: all .2s;
+    }
+    .mode-btn.active { background: var(--primary-dark); border-color: var(--primary-dark); color: #fff; }
+
+    /* ── Category breakdown ── */
+    .cat-row {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      padding: .5rem .5rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .cat-row:last-child { border-bottom: none; }
+    .cat-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .cat-name { flex: 1; font-size: .83rem; }
+    .cat-bar-wrap { width: 80px; background: var(--surface2); border-radius: 3px; height: 5px; }
+    .cat-bar { height: 5px; border-radius: 3px; }
+    .cat-pct { font-size: .72rem; color: var(--muted); min-width: 38px; text-align: right; }
+    .cat-total { font-size: .83rem; font-weight: 600; color: var(--danger); min-width: 80px; text-align: right; }
+
+    /* ── Category manage ── */
+    .cat-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: .65rem .9rem;
+      background: var(--surface2);
+      border-radius: 6px;
+      margin-bottom: .4rem;
+    }
+    .cat-item-left { display: flex; align-items: center; gap: .5rem; font-size: .875rem; }
+
+    /* ── Export ── */
+    .export-center {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; padding: 3rem; gap: 1rem; text-align: center;
+    }
+    .export-center .ico { font-size: 3rem; }
+    .export-center p { color: var(--muted); font-size: .875rem; max-width: 400px; line-height: 1.5; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 1.5rem; right: 1.5rem;
+      background: var(--ok); color: #fff;
+      padding: .65rem 1.1rem; border-radius: 8px;
+      font-size: .84rem; z-index: 999;
+      opacity: 0; transform: translateY(8px);
+      transition: all .3s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.err { background: var(--danger); }
+
+    /* ── Year selector inline ── */
+    .row-between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
+    .year-sel { display: flex; align-items: center; gap: .5rem; }
+    .year-sel select { width: auto; }
+
+    hr.div { border: none; border-top: 1px solid var(--border); margin: 1.25rem 0; }
+    .mb1 { margin-bottom: .75rem; }
+    .mb2 { margin-bottom: 1.25rem; }
+    .mt1 { margin-top: .75rem; }
+
+    /* ── Acordeón categorías ── */
+    .acc-wrap { margin-top: 1.5rem; }
+    .acc-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: .5rem;
+      overflow: hidden;
+    }
+    .acc-header {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      padding: .85rem 1rem;
+      cursor: pointer;
+      background: var(--surface);
+      transition: background .15s;
+      user-select: none;
+    }
+    .acc-header:hover { background: var(--surface2); }
+    .acc-cat { flex: 1; font-size: .9rem; font-weight: 500; }
+    .acc-total { font-weight: 700; color: var(--danger); font-size: .9rem; min-width: 90px; text-align: right; }
+    .acc-pct { font-size: .75rem; color: var(--muted); min-width: 42px; text-align: right; }
+    .acc-arrow {
+      font-size: .7rem;
+      color: var(--muted);
+      transition: transform .25s;
+      margin-left: .25rem;
+    }
+    .acc-arrow.open { transform: rotate(90deg); }
+    .acc-body { display: none; background: var(--surface2); border-top: 1px solid var(--border); }
+    .acc-body.open { display: block; }
+    .acc-li {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      padding: .6rem 1rem .6rem 2.2rem;
+      border-bottom: 1px solid var(--border);
+      font-size: .83rem;
+    }
+    .acc-li:last-child { border-bottom: none; }
+    .acc-li-desc { flex: 1; color: var(--text); }
+    .acc-li-date { color: var(--muted); font-size: .75rem; min-width: 70px; }
+    .acc-li-amt { font-weight: 600; color: var(--danger); min-width: 85px; text-align: right; }
+    .acc-subtotal {
+      display: flex;
+      justify-content: flex-end;
+      gap: 1.5rem;
+      padding: .5rem 1rem;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: .78rem;
+      color: var(--muted);
+    }
+    .acc-subtotal strong { color: var(--danger); }
+
+    /* ── Currency preview ── */
+    .eur-preview {
+      display: flex; align-items: center; gap: .5rem;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 6px; padding: .55rem .75rem;
+      font-size: .875rem; color: var(--ok); font-weight: 600;
+    }
+    .eur-preview .ep-label { color: var(--muted); font-weight: 400; font-size: .78rem; flex: 1; }
+    .cambio-row { display: flex; gap: .5rem; align-items: center; }
+    .cambio-row input { flex: 1; }
+    .cambio-row .cambio-hint { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+
+    /* ── Edit button ── */
+    .edit-btn {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; padding: .2rem .3rem; border-radius: 4px;
+      font-size: .88rem; transition: color .2s; flex-shrink: 0;
+    }
+    .edit-btn:hover { color: var(--info); }
+
+    /* ── Form en modo edición ── */
+    .form-editing {
+      border-color: var(--info) !important;
+      box-shadow: 0 0 0 2px rgba(88,166,255,.15);
+    }
+    .form-editing .sec-title { color: var(--info); }
+
+    /* ── Pagador badges ── */
+    .tag-pag {
+      font-size: .72rem; font-weight: 600;
+      padding: .18rem .6rem; border-radius: 12px; white-space: nowrap;
+    }
+    .tag-carlos     { background: rgba(88,166,255,.15); color: #58a6ff; }
+    .tag-nano       { background: rgba(255,166,87,.15);  color: #ffa657; }
+    .tag-compartido { background: rgba(63,185,80,.15);   color: #3fb950; }
+
+    /* ── Liquidación ── */
+    .liq-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .liq-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .liq-card .lc-name { font-size: .78rem; color: var(--muted); margin-bottom: .35rem; }
+    .liq-card .lc-val  { font-size: 1.4rem; font-weight: 700; }
+    .liq-card .lc-sub  { font-size: .72rem; color: var(--muted); margin-top: .2rem; }
+    .liq-result {
+      border-radius: 8px;
+      padding: 1.1rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .75rem;
+      font-size: .95rem;
+      font-weight: 600;
+    }
+    .liq-result.equilibrado { background: rgba(63,185,80,.1);  border: 1px solid rgba(63,185,80,.3); color: var(--ok); }
+    .liq-result.deuda       { background: rgba(255,166,87,.1); border: 1px solid rgba(255,166,87,.3); color: var(--accent); }
+    .liq-result .liq-ico    { font-size: 1.3rem; }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-logo">🏍️</div>
+  <div>
+    <h1>Operación Kafarna</h1>
+    <div class="sub">Ceuta · Angola · Sudáfrica &nbsp;—&nbsp; Gestión de Presupuesto</div>
+  </div>
+</header>
+
+<nav class="nav" id="nav"></nav>
+
+<main class="main">
+  <div id="tab-resumen"   class="tab active"></div>
+  <div id="tab-gastos"    class="tab"></div>
+  <div id="tab-ingresos"  class="tab"></div>
+  <div id="tab-grafico"   class="tab"></div>
+  <div id="tab-categorias" class="tab"></div>
+  <div id="tab-exportar"  class="tab"></div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════════════════
+const DEFAULT_CATS = [
+  'Moto y vehículo',
+  'Alojamiento y comida',
+  'Equipamiento audiovisual',
+  'Visados y documentación',
+  'Marketing y redes sociales',
+  'Otros'
+];
+
+const PALETTE = [
+  '#f85149','#ffa657','#3fb950','#58a6ff','#bc8cff','#f78166',
+  '#79c0ff','#56d364','#e3b341','#ff7b72','#d2a8ff','#7ee787'
+];
+
+const TABS = [
+  { id: 'resumen',    label: '📊 Resumen'        },
+  { id: 'gastos',     label: '💸 Gastos'          },
+  { id: 'ingresos',   label: '💰 Ingresos'        },
+  { id: 'grafico',    label: '📈 Gráfico Mensual' },
+  { id: 'categorias', label: '🏷️ Categorías'     },
+  { id: 'exportar',   label: '📥 Exportar'        },
+];
+
+const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+// Divisas: [código, nombre, tasa a EUR, país/región]
+// Tasas aproximadas — editables en el formulario antes de guardar
+const CURRENCIES = [
+  // ── Referencia ──
+  { c:'EUR', n:'Euro (€)',               r:1.0,        z:'Referencia' },
+  { c:'USD', n:'Dólar estadounidense',   r:0.921,      z:'Referencia' },
+  { c:'GBP', n:'Libra esterlina',        r:1.164,      z:'Referencia' },
+  // ── Ruta principal Ceuta → Sudáfrica ──
+  { c:'MAD', n:'Dirham marroquí',        r:0.0925,     z:'Marruecos' },
+  { c:'MRU', n:'Uguiya mauritana',       r:0.0233,     z:'Mauritania' },
+  { c:'XOF', n:'Franco CFA BCEAO',       r:0.00152,    z:'Senegal / Mali / Costa de Marfil / Benín / Burkina Faso / Niger / Togo / Guinea-Bisáu' },
+  { c:'GNF', n:'Franco guineano',        r:0.000107,   z:'Guinea' },
+  { c:'SLE', n:'Leone de Sierra Leona',  r:0.043,      z:'Sierra Leona' },
+  { c:'LRD', n:'Dólar liberiano',        r:0.0044,     z:'Liberia' },
+  { c:'GHS', n:'Cedi ghanés',            r:0.061,      z:'Ghana' },
+  { c:'NGN', n:'Naira nigeriana',        r:0.00058,    z:'Nigeria' },
+  { c:'XAF', n:'Franco CFA BEAC',        r:0.00152,    z:'Camerún / Gabón / Congo / Guinea Ecuatorial / Chad / RCA' },
+  { c:'CDF', n:'Franco congoleño',       r:0.00034,    z:'República Democrática del Congo' },
+  { c:'AOA', n:'Kwanza angoleño',        r:0.00108,    z:'Angola' },
+  { c:'ZMW', n:'Kwacha zambiano',        r:0.038,      z:'Zambia' },
+  { c:'ZWG', n:'Dólar zimbabuense',      r:0.028,      z:'Zimbabue' },
+  { c:'BWP', n:'Pula botsuanesa',        r:0.067,      z:'Botsuana' },
+  { c:'NAD', n:'Dólar namibio',          r:0.0499,     z:'Namibia' },
+  { c:'ZAR', n:'Rand sudafricano',       r:0.0499,     z:'Sudáfrica' },
+  // ── Norte de África ──
+  { c:'DZD', n:'Dinar argelino',         r:0.0071,     z:'Argelia' },
+  { c:'TND', n:'Dinar tunecino',         r:0.298,      z:'Túnez' },
+  { c:'LYD', n:'Dinar libio',            r:0.188,      z:'Libia' },
+  { c:'EGP', n:'Libra egipcia',          r:0.0186,     z:'Egipto' },
+  // ── Este de África ──
+  { c:'SDG', n:'Libra sudanesa',         r:0.00155,    z:'Sudán' },
+  { c:'SSP', n:'Libra sursudanesa',      r:0.00069,    z:'Sudán del Sur' },
+  { c:'ETB', n:'Birr etíope',            r:0.0067,     z:'Etiopía' },
+  { c:'ERN', n:'Nakfa eritreo',          r:0.062,      z:'Eritrea' },
+  { c:'DJF', n:'Franco yibutiano',       r:0.0052,     z:'Yibuti' },
+  { c:'SOS', n:'Chelín somalí',          r:0.0016,     z:'Somalia' },
+  { c:'KES', n:'Chelín keniano',         r:0.0071,     z:'Kenia' },
+  { c:'UGX', n:'Chelín ugandés',         r:0.000246,   z:'Uganda' },
+  { c:'TZS', n:'Chelín tanzano',         r:0.00035,    z:'Tanzania' },
+  { c:'RWF', n:'Franco ruandés',         r:0.00082,    z:'Ruanda' },
+  { c:'BIF', n:'Franco burundés',        r:0.00032,    z:'Burundi' },
+  // ── Sur de África ──
+  { c:'MWK', n:'Kwacha malauí',          r:0.00052,    z:'Malaui' },
+  { c:'MZN', n:'Metical mozambiqueño',   r:0.0143,     z:'Mozambique' },
+  { c:'SZL', n:'Lilangeni suazi',        r:0.0499,     z:'Esuatini' },
+  { c:'LSL', n:'Loti lesotense',         r:0.0499,     z:'Lesoto' },
+  // ── Oeste de África ──
+  { c:'GMD', n:'Dalasi gambiano',        r:0.0126,     z:'Gambia' },
+  { c:'CVE', n:'Escudo caboverdiano',    r:0.00907,    z:'Cabo Verde' },
+  // ── África Central ──
+  { c:'STN', n:'Dobra de Santo Tomé',    r:0.0408,     z:'Santo Tomé y Príncipe' },
+  // ── Islas / Océano Índico ──
+  { c:'MGA', n:'Ariary malgache',        r:0.000205,   z:'Madagascar' },
+  { c:'MUR', n:'Rupia mauriciana',       r:0.0203,     z:'Mauricio' },
+  { c:'SCR', n:'Rupia de Seychelles',    r:0.067,      z:'Seychelles' },
+  { c:'KMF', n:'Franco comorense',       r:0.00202,    z:'Comoras' },
+];
+
+// ═══════════════════════════════════════════════════════
+//  APP
+// ═══════════════════════════════════════════════════════
+const App = {
+  data: { gastos: [], ingresos: [], categorias: [] },
+  charts: {},
+  st: { tab: 'resumen', chartMode: 'bar', year: new Date().getFullYear() },
+
+  // ── Storage ──────────────────────────────────────────
+  load() {
+    try {
+      const raw = localStorage.getItem('kafarna_v2');
+      if (raw) {
+        this.data = JSON.parse(raw);
+        if (!Array.isArray(this.data.categorias) || !this.data.categorias.length)
+          this.data.categorias = [...DEFAULT_CATS];
+      } else {
+        this.data = { gastos: [], ingresos: [], categorias: [...DEFAULT_CATS] };
+        this.save();
+      }
+    } catch(_) {
+      this.data = { gastos: [], ingresos: [], categorias: [...DEFAULT_CATS] };
+    }
+  },
+
+  save() { localStorage.setItem('kafarna_v2', JSON.stringify(this.data)); },
+
+  // ── Utils ─────────────────────────────────────────────
+  uid()    { return Date.now().toString(36) + Math.random().toString(36).slice(2); },
+  today()  { return new Date().toISOString().slice(0,10); },
+  eur(n)   { return n.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €'; },
+  fDate(d) { if(!d) return ''; const [y,m,day]=d.split('-'); return `${day}/${m}/${y}`; },
+  esc(s)   {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  },
+
+  killChart(id) {
+    if (this.charts[id]) { this.charts[id].destroy(); delete this.charts[id]; }
+  },
+
+  toast(msg, err=false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(() => { el.className = 'toast'; }, 2600);
+  },
+
+  colorFor(i) { return PALETTE[i % PALETTE.length]; },
+
+  pagClass(p) {
+    if (p === 'Carlos') return 'tag-carlos';
+    if (p === 'Nano')   return 'tag-nano';
+    return 'tag-compartido';
+  },
+
+  calcLiquidacion() {
+    let carlos = 0, nano = 0, compartido = 0;
+    this.data.gastos.forEach(g => {
+      if (g.pagador === 'Carlos') carlos += g.importe;
+      else if (g.pagador === 'Nano') nano += g.importe;
+      else compartido += g.importe;
+    });
+    const total = carlos + nano + compartido;
+    // Assuming 50/50 split of everything
+    const cadaUnoDeberia = total / 2;
+    // Carlos effectively paid: carlos + 50% compartido
+    // Nano effectively paid: nano + 50% compartido
+    const carlosPago = carlos + compartido / 2;
+    const nanoPago   = nano   + compartido / 2;
+    const diff = carlosPago - nanoPago;
+    // diff > 0 → Nano debe a Carlos; diff < 0 → Carlos debe a Nano
+    return { carlos, nano, compartido, total, carlosPago, nanoPago, diff };
+  },
+
+  // ── Navigation ────────────────────────────────────────
+  buildNav() {
+    const nav = document.getElementById('nav');
+    nav.innerHTML = TABS.map(t =>
+      `<button class="nav-btn${t.id===this.st.tab?' active':''}"
+         onclick="App.switchTab('${t.id}')">${t.label}</button>`
+    ).join('');
+  },
+
+  switchTab(id) {
+    this.st.tab = id;
+    document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-'+id).classList.add('active');
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.textContent.trim() === TABS.find(t=>t.id===id)?.label.trim());
+    });
+    // rebuild nav active state properly
+    document.querySelectorAll('.nav-btn').forEach((btn, i) => {
+      btn.classList.toggle('active', TABS[i]?.id === id);
+    });
+    this.renderTab(id);
+  },
+
+  renderTab(id) {
+    ({
+      resumen:    () => this.renderResumen(),
+      gastos:     () => this.renderGastos(),
+      ingresos:   () => this.renderIngresos(),
+      grafico:    () => this.renderGrafico(),
+      categorias: () => this.renderCategorias(),
+      exportar:   () => this.renderExportar(),
+    })[id]?.();
+  },
+
+  // ═══════════════════════════════════════════════════
+  //  TAB: RESUMEN
+  // ═══════════════════════════════════════════════════
+  renderResumen() {
+    const { gastos, ingresos } = this.data;
+    const totalG = gastos.reduce((s,g)=>s+g.importe,0);
+    const totalI = ingresos.reduce((s,i)=>s+i.importe,0);
+    const balance = totalI - totalG;
+    const movs = gastos.length + ingresos.length;
+
+    // Summary cards
+    const bycat = this.byCategory();
+    const cats  = Object.entries(bycat).sort((a,b)=>b[1]-a[1]);
+
+    document.getElementById('tab-resumen').innerHTML = `
+      <div class="g4">
+        <div class="card">
+          <div class="card-title">Total gastos</div>
+          <div class="card-val neg">${this.eur(totalG)}</div>
+          <div class="card-hint">${gastos.length} registro${gastos.length!==1?'s':''}</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Total ingresos</div>
+          <div class="card-val pos">${this.eur(totalI)}</div>
+          <div class="card-hint">${ingresos.length} registro${ingresos.length!==1?'s':''}</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Balance</div>
+          <div class="card-val ${balance>=0?'pos':'neg'}">${this.eur(balance)}</div>
+          <div class="card-hint">${balance>=0?'✓ Superávit':'✗ Déficit'}</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Total movimientos</div>
+          <div class="card-val blue">${movs}</div>
+          <div class="card-hint">gastos + ingresos</div>
+        </div>
+      </div>
+
+      ${this.renderLiquidacion()}
+
+      <div class="g2">
+        <div class="card">
+          <div class="sec-title">Gastos por categoría</div>
+          <div class="chart-box h300"><canvas id="chart-cats"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="sec-title">Desglose por categoría</div>
+          <div id="cat-breakdown">
+            ${cats.length
+              ? cats.map(([cat,total],i)=>{
+                  const pct = totalG>0?(total/totalG*100):0;
+                  const col = this.colorFor(i);
+                  return `<div class="cat-row">
+                    <span class="cat-dot" style="background:${col}"></span>
+                    <span class="cat-name">${this.esc(cat)}</span>
+                    <div class="cat-bar-wrap"><div class="cat-bar" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+                    <span class="cat-pct">${pct.toFixed(1)}%</span>
+                    <span class="cat-total">${this.eur(total)}</span>
+                  </div>`;
+                }).join('')
+              : '<div class="empty">Sin gastos registrados</div>'
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="acc-wrap">
+        <div class="card" style="padding:1rem 1.25rem .5rem">
+          <div class="sec-title" style="margin-bottom:.75rem">Detalle por categoría y concepto</div>
+          ${cats.length ? cats.map(([cat,total],i)=>{
+            const col  = this.colorFor(i);
+            const pct  = totalG>0?(total/totalG*100).toFixed(1):0;
+            const items = this.data.gastos
+              .filter(g=>g.categoria===cat)
+              .sort((a,b)=>b.fecha.localeCompare(a.fecha));
+            const rows = items.map(g=>{
+              const hasConv = g.moneda && g.moneda !== 'EUR';
+              const origStr = hasConv
+                ? `<span style="font-size:.7rem;color:var(--muted)">${g.importeOrig?.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} ${g.moneda}</span>`
+                : '';
+              return `<div class="acc-li">
+                <span class="acc-li-desc">${this.esc(g.descripcion)}</span>
+                <span class="acc-li-date">${this.fDate(g.fecha)}</span>
+                <span class="tag-pag ${this.pagClass(g.pagador)}" style="font-size:.7rem">${this.esc(g.pagador||'—')}</span>
+                ${origStr}
+                <span class="acc-li-amt">-${this.eur(g.importe)}</span>
+              </div>`;
+            }).join('');
+            return `
+              <div class="acc-item">
+                <div class="acc-header" onclick="App.toggleAcc(${i})">
+                  <span class="cat-dot" style="background:${col}"></span>
+                  <span class="acc-cat">${this.esc(cat)}</span>
+                  <span class="badge">${items.length} gasto${items.length!==1?'s':''}</span>
+                  <span class="acc-pct">${pct}%</span>
+                  <span class="acc-total">-${this.eur(total)}</span>
+                  <span class="acc-arrow" id="acc-arrow-${i}">▶</span>
+                </div>
+                <div class="acc-body" id="acc-body-${i}">
+                  ${rows || '<div class="empty" style="padding:1rem">Sin conceptos</div>'}
+                  <div class="acc-subtotal">
+                    <span>${items.length} concepto${items.length!==1?'s':''}</span>
+                    <span>Subtotal: <strong>-${this.eur(total)}</strong></span>
+                  </div>
+                </div>
+              </div>`;
+          }).join('') : '<div class="empty">Sin gastos registrados</div>'}
+        </div>
+      </div>`;
+
+    // Donut chart
+    this.killChart('cats');
+    if (cats.length) {
+      const ctx = document.getElementById('chart-cats').getContext('2d');
+      this.charts['cats'] = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: cats.map(c=>c[0]),
+          datasets: [{
+            data: cats.map(c=>c[1]),
+            backgroundColor: cats.map((_,i)=>this.colorFor(i)),
+            borderColor: '#161b22',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          plugins: {
+            legend: { position:'bottom', labels:{ color:'#8b949e', font:{size:11}, padding:10 }},
+            tooltip: { callbacks: { label: ctx => ` ${this.eur(ctx.raw)} (${totalG>0?(ctx.raw/totalG*100).toFixed(1):0}%)` }}
+          }
+        }
+      });
+    } else {
+      const cv = document.getElementById('chart-cats');
+      if (cv) {
+        const c = cv.getContext('2d');
+        c.fillStyle='#8b949e'; c.font='14px sans-serif'; c.textAlign='center';
+        c.fillText('Sin datos',cv.width/2,cv.height/2);
+      }
+    }
+  },
+
+  byCategory() {
+    const m = {};
+    this.data.gastos.forEach(g => { m[g.categoria]=(m[g.categoria]||0)+g.importe; });
+    return m;
+  },
+
+  renderLiquidacion() {
+    const { carlos, nano, compartido, total, carlosPago, nanoPago, diff } = this.calcLiquidacion();
+    const absDiff = Math.abs(diff);
+    let resultado;
+    if (absDiff < 0.01) {
+      resultado = `<div class="liq-result equilibrado"><span class="liq-ico">✅</span> Estáis al día — no hay deuda entre vosotros</div>`;
+    } else if (diff > 0) {
+      resultado = `<div class="liq-result deuda"><span class="liq-ico">💸</span> <span><strong>Nano</strong> debe pagar a <strong>Carlos</strong>: <strong style="color:var(--accent);font-size:1.1em">${this.eur(absDiff)}</strong></span></div>`;
+    } else {
+      resultado = `<div class="liq-result deuda"><span class="liq-ico">💸</span> <span><strong>Carlos</strong> debe pagar a <strong>Nano</strong>: <strong style="color:var(--accent);font-size:1.1em">${this.eur(absDiff)}</strong></span></div>`;
+    }
+    return `
+      <div class="card mb2">
+        <div class="sec-title">💳 Liquidación entre Carlos y Nano</div>
+        <div class="liq-grid">
+          <div class="liq-card">
+            <div class="lc-name">Pagado por Carlos</div>
+            <div class="lc-val" style="color:var(--info)">${this.eur(carlos)}</div>
+            <div class="lc-sub">${this.data.gastos.filter(g=>g.pagador==='Carlos').length} gastos</div>
+          </div>
+          <div class="liq-card">
+            <div class="lc-name">Pagado por Nano</div>
+            <div class="lc-val" style="color:var(--accent)">${this.eur(nano)}</div>
+            <div class="lc-sub">${this.data.gastos.filter(g=>g.pagador==='Nano').length} gastos</div>
+          </div>
+          <div class="liq-card">
+            <div class="lc-name">Compartido (50/50)</div>
+            <div class="lc-val" style="color:var(--ok)">${this.eur(compartido)}</div>
+            <div class="lc-sub">${this.data.gastos.filter(g=>g.pagador==='Compartido').length} gastos</div>
+          </div>
+          <div class="liq-card">
+            <div class="lc-name">Total expedición</div>
+            <div class="lc-val" style="color:var(--danger)">${this.eur(total)}</div>
+            <div class="lc-sub">cada uno debería: ${this.eur(total/2)}</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:1rem">
+          <div style="background:var(--surface2);border-radius:6px;padding:.75rem 1rem;font-size:.82rem">
+            <span style="color:var(--muted)">Carlos ha puesto efectivamente:</span>
+            <span style="float:right;font-weight:700;color:var(--info)">${this.eur(carlosPago)}</span>
+          </div>
+          <div style="background:var(--surface2);border-radius:6px;padding:.75rem 1rem;font-size:.82rem">
+            <span style="color:var(--muted)">Nano ha puesto efectivamente:</span>
+            <span style="float:right;font-weight:700;color:var(--accent)">${this.eur(nanoPago)}</span>
+          </div>
+        </div>
+        ${resultado}
+      </div>`;
+  },
+
+  toggleAcc(i) {
+    const body  = document.getElementById('acc-body-'+i);
+    const arrow = document.getElementById('acc-arrow-'+i);
+    if (!body) return;
+    const open = body.classList.toggle('open');
+    if (arrow) arrow.classList.toggle('open', open);
+  },
+
+  // ═══════════════════════════════════════════════════
+  //  TAB: GASTOS
+  // ═══════════════════════════════════════════════════
+  renderGastos() {
+    this.st.editingGastoId = null;
+    const el = document.getElementById('tab-gastos');
+    el.innerHTML = `
+      <div class="g2">
+        <div class="card" id="gasto-form-card">
+          <div class="sec-title" id="gasto-form-title">Añadir gasto</div>
+          <form id="form-gasto">
+            <div class="fg"><label>Descripción *</label>
+              <input type="text" id="gd" placeholder="Ej: Gasolina Marruecos" required></div>
+            <div class="fg"><label>Categoría *</label>
+              <select id="gc" required>${this.data.categorias.map(c=>`<option>${this.esc(c)}</option>`).join('')}</select></div>
+            <div class="fg"><label>Pagador *</label>
+              <select id="gpag" required>
+                <option value="Carlos">Carlos</option>
+                <option value="Nano">Nano</option>
+                <option value="Compartido">Compartido (50/50)</option>
+              </select></div>
+            <div class="fg"><label>Moneda *</label>
+              <select id="gmon" onchange="App.onMonedaChange()">
+                ${CURRENCIES.map(cur=>`<option value="${cur.c}" title="${cur.z}">${cur.c} — ${cur.n}</option>`).join('')}
+              </select></div>
+            <div class="fg"><label id="gi-label">Importe *</label>
+              <input type="number" id="giorig" step="0.01" min="0" placeholder="0.00" required oninput="App.updateEurPreview()"></div>
+            <div id="cambio-row" class="fg" style="display:none">
+              <label>Tipo de cambio <span style="font-size:.7rem;color:var(--muted)">(1 unidad → €, editable)</span></label>
+              <div class="cambio-row">
+                <input type="number" id="gcambio" step="0.000001" min="0" oninput="App.updateEurPreview()">
+                <span class="cambio-hint" id="gcambio-hint"></span>
+              </div>
+            </div>
+            <div id="eur-preview-row" style="display:none;margin-bottom:.9rem">
+              <div class="eur-preview">
+                <span class="ep-label">Equivalente en euros</span>
+                <span id="eur-preview-val">0,00 €</span>
+              </div>
+            </div>
+            <input type="hidden" id="gi">
+            <div class="fg"><label>Fecha *</label>
+              <input type="date" id="gf" value="${this.today()}" required></div>
+            <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+              <button type="submit" id="gasto-submit-btn" class="btn btn-red">➕ Añadir gasto</button>
+              <button type="button" id="gasto-cancel-btn" class="btn btn-ghost" style="display:none" onclick="App.cancelEditGasto()">✕ Cancelar</button>
+            </div>
+          </form>
+        </div>
+        <div>
+          <div class="card mb2">
+            <div class="sec-title">Filtrar</div>
+            <div class="fbar">
+              <input type="text" id="gs" placeholder="🔍 Buscar descripción...">
+              <select id="gfc">
+                <option value="">Todas las categorías</option>
+                ${this.data.categorias.map(c=>`<option>${this.esc(c)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="list-wrap" id="gl"></div>
+          <div class="totals-bar">
+            <span>Total: <span class="tr" id="gt">0,00 €</span></span>
+            <span class="badge" id="gc2">0 movimientos</span>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById('form-gasto').addEventListener('submit', e => {
+      e.preventDefault();
+      const desc   = document.getElementById('gd').value.trim();
+      const cat    = document.getElementById('gc').value;
+      const pag    = document.getElementById('gpag').value;
+      const fec    = document.getElementById('gf').value;
+      const mon    = document.getElementById('gmon').value;
+      const orig   = parseFloat(document.getElementById('giorig').value);
+      const cambio = mon === 'EUR' ? 1 : parseFloat(document.getElementById('gcambio').value);
+      const imp    = mon === 'EUR' ? orig : parseFloat((orig * cambio).toFixed(2));
+
+      if (!desc || !cat || !pag || !mon || isNaN(orig) || orig < 0 || isNaN(cambio) || cambio < 0 || !fec) return;
+
+      const entry = { descripcion:desc, categoria:cat, pagador:pag,
+                      moneda:mon, importeOrig:orig, cambio, importe:imp, fecha:fec };
+
+      if (this.st.editingGastoId) {
+        const idx = this.data.gastos.findIndex(g => g.id === this.st.editingGastoId);
+        if (idx !== -1) this.data.gastos[idx] = { ...this.data.gastos[idx], ...entry };
+        this.save();
+        this.cancelEditGasto();
+        this.toast('Gasto actualizado ✓');
+      } else {
+        this.data.gastos.push({ id:this.uid(), ...entry });
+        this.save();
+        document.getElementById('gd').value='';
+        document.getElementById('giorig').value='';
+        document.getElementById('gf').value=this.today();
+        this.updateEurPreview();
+        this.toast('Gasto añadido ✓');
+      }
+      this.refreshGastosList();
+    });
+
+    document.getElementById('gs').addEventListener('input', ()=>this.refreshGastosList());
+    document.getElementById('gfc').addEventListener('change', ()=>this.refreshGastosList());
+    this.onMonedaChange();
+    this.refreshGastosList();
+  },
+
+  onMonedaChange() {
+    const mon = document.getElementById('gmon')?.value;
+    if (!mon) return;
+    const cur = CURRENCIES.find(c => c.c === mon);
+    const isEur = mon === 'EUR';
+
+    document.getElementById('gi-label').textContent = isEur ? 'Importe (€) *' : `Importe (${mon}) *`;
+    document.getElementById('cambio-row').style.display     = isEur ? 'none' : '';
+    document.getElementById('eur-preview-row').style.display = isEur ? 'none' : '';
+
+    if (!isEur && cur) {
+      document.getElementById('gcambio').value = cur.r;
+      document.getElementById('gcambio-hint').textContent = `1 ${mon} = ${cur.r} €`;
+    }
+    this.updateEurPreview();
+  },
+
+  updateEurPreview() {
+    const mon    = document.getElementById('gmon')?.value;
+    const orig   = parseFloat(document.getElementById('giorig')?.value) || 0;
+    const cambio = parseFloat(document.getElementById('gcambio')?.value) || 0;
+    if (!mon || mon === 'EUR') return;
+    const eur = orig * cambio;
+    const hint = document.getElementById('gcambio');
+    if (hint) document.getElementById('gcambio-hint').textContent =
+      `1 ${mon} = ${document.getElementById('gcambio').value} €`;
+    const prev = document.getElementById('eur-preview-val');
+    if (prev) prev.textContent = this.eur(eur);
+  },
+
+  editGasto(id) {
+    const g = this.data.gastos.find(g => g.id === id);
+    if (!g) return;
+    this.st.editingGastoId = id;
+
+    document.getElementById('gd').value    = g.descripcion;
+    document.getElementById('gc').value    = g.categoria;
+    document.getElementById('gpag').value  = g.pagador || 'Carlos';
+    document.getElementById('gmon').value  = g.moneda  || 'EUR';
+    document.getElementById('giorig').value = g.importeOrig ?? g.importe;
+    if (g.moneda && g.moneda !== 'EUR') {
+      document.getElementById('gcambio').value = g.cambio ?? 1;
+    }
+    this.onMonedaChange();
+    this.updateEurPreview();
+    document.getElementById('gf').value   = g.fecha;
+
+    document.getElementById('gasto-form-title').textContent = '✏️ Editar gasto';
+    document.getElementById('gasto-submit-btn').textContent = '💾 Guardar cambios';
+    document.getElementById('gasto-submit-btn').className   = 'btn btn-green';
+    document.getElementById('gasto-cancel-btn').style.display = '';
+    document.getElementById('gasto-form-card').classList.add('form-editing');
+    document.getElementById('gasto-form-card').scrollIntoView({ behavior:'smooth', block:'nearest' });
+  },
+
+  cancelEditGasto() {
+    this.st.editingGastoId = null;
+    document.getElementById('form-gasto').reset();
+    document.getElementById('gf').value = this.today();
+    document.getElementById('gasto-form-title').textContent = 'Añadir gasto';
+    document.getElementById('gasto-submit-btn').textContent = '➕ Añadir gasto';
+    document.getElementById('gasto-submit-btn').className   = 'btn btn-red';
+    document.getElementById('gasto-cancel-btn').style.display = 'none';
+    document.getElementById('gasto-form-card').classList.remove('form-editing');
+  },
+
+  refreshGastosList() {
+    const search = (document.getElementById('gs')?.value||'').toLowerCase();
+    const catF   = document.getElementById('gfc')?.value||'';
+    const items  = this.data.gastos.filter(g=>
+      (!search || g.descripcion.toLowerCase().includes(search) || g.categoria.toLowerCase().includes(search))
+      && (!catF || g.categoria===catF)
+    ).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+
+    const gl = document.getElementById('gl');
+    if (!gl) return;
+    gl.innerHTML = items.length
+      ? items.map(g=>{
+          const hasConv = g.moneda && g.moneda !== 'EUR';
+          const subline = [
+            this.fDate(g.fecha),
+            hasConv ? `${g.importeOrig?.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} ${g.moneda}` : ''
+          ].filter(Boolean).join(' · ');
+          return `
+          <div class="li">
+            <div class="li-desc">
+              ${this.esc(g.descripcion)}
+              <div class="li-sub">${subline}</div>
+            </div>
+            <span class="li-tag">${this.esc(g.categoria)}</span>
+            <span class="tag-pag ${this.pagClass(g.pagador)}">${this.esc(g.pagador||'—')}</span>
+            ${hasConv ? `<span class="badge" style="color:var(--muted)">${g.moneda}</span>` : ''}
+            <span class="li-amt r">-${this.eur(g.importe)}</span>
+            <button class="edit-btn" onclick="App.editGasto('${g.id}')" title="Editar">✏️</button>
+            <button class="del-btn" onclick="App.delGasto('${g.id}')" title="Eliminar">🗑</button>
+          </div>`;
+        }).join('')
+      : '<div class="empty">No hay gastos que mostrar</div>';
+
+    const total = items.reduce((s,g)=>s+g.importe,0);
+    const gt = document.getElementById('gt');
+    const gc2 = document.getElementById('gc2');
+    if (gt) gt.textContent = this.eur(total);
+    if (gc2) gc2.textContent = `${items.length} movimiento${items.length!==1?'s':''}`;
+  },
+
+  delGasto(id) {
+    if (!confirm('¿Eliminar este gasto?')) return;
+    this.data.gastos = this.data.gastos.filter(g=>g.id!==id);
+    this.save();
+    this.refreshGastosList();
+    this.toast('Gasto eliminado');
+  },
+
+  // ═══════════════════════════════════════════════════
+  //  TAB: INGRESOS
+  // ═══════════════════════════════════════════════════
+  renderIngresos() {
+    document.getElementById('tab-ingresos').innerHTML = `
+      <div class="g2">
+        <div class="card">
+          <div class="sec-title">Añadir ingreso</div>
+          <form id="form-ingreso">
+            <div class="fg"><label>Descripción *</label>
+              <input type="text" id="id" placeholder="Ej: Patrocinio marca X" required></div>
+            <div class="fg"><label>Importe (€) *</label>
+              <input type="number" id="ii" step="0.01" min="0.01" placeholder="0.00" required></div>
+            <div class="fg"><label>Fecha *</label>
+              <input type="date" id="if" value="${this.today()}" required></div>
+            <button type="submit" class="btn btn-green">➕ Añadir ingreso</button>
+          </form>
+        </div>
+        <div>
+          <div class="card mb2">
+            <div class="sec-title">Buscar</div>
+            <input type="text" id="is" placeholder="🔍 Buscar descripción...">
+          </div>
+          <div class="list-wrap" id="il"></div>
+          <div class="totals-bar">
+            <span>Total: <span class="tg" id="it">0,00 €</span></span>
+            <span class="badge" id="ic">0 movimientos</span>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById('form-ingreso').addEventListener('submit', e => {
+      e.preventDefault();
+      const desc = document.getElementById('id').value.trim();
+      const imp  = parseFloat(document.getElementById('ii').value);
+      const fec  = document.getElementById('if').value;
+      if (!desc||!imp||!fec) return;
+      this.data.ingresos.push({ id:this.uid(), descripcion:desc, importe:imp, fecha:fec });
+      this.save();
+      document.getElementById('id').value='';
+      document.getElementById('ii').value='';
+      document.getElementById('if').value=this.today();
+      this.refreshIngresosList();
+      this.toast('Ingreso añadido ✓');
+    });
+
+    document.getElementById('is').addEventListener('input', ()=>this.refreshIngresosList());
+    this.refreshIngresosList();
+  },
+
+  refreshIngresosList() {
+    const search = (document.getElementById('is')?.value||'').toLowerCase();
+    const items  = this.data.ingresos.filter(i=>
+      !search || i.descripcion.toLowerCase().includes(search)
+    ).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+
+    const il = document.getElementById('il');
+    if (!il) return;
+    il.innerHTML = items.length
+      ? items.map(i=>`
+          <div class="li">
+            <div class="li-desc">
+              ${this.esc(i.descripcion)}
+              <div class="li-sub">${this.fDate(i.fecha)}</div>
+            </div>
+            <span class="li-amt g">+${this.eur(i.importe)}</span>
+            <button class="del-btn" onclick="App.delIngreso('${i.id}')">🗑</button>
+          </div>`).join('')
+      : '<div class="empty">No hay ingresos que mostrar</div>';
+
+    const total = items.reduce((s,i)=>s+i.importe,0);
+    const it = document.getElementById('it');
+    const ic = document.getElementById('ic');
+    if (it) it.textContent = this.eur(total);
+    if (ic) ic.textContent = `${items.length} movimiento${items.length!==1?'s':''}`;
+  },
+
+  delIngreso(id) {
+    if (!confirm('¿Eliminar este ingreso?')) return;
+    this.data.ingresos = this.data.ingresos.filter(i=>i.id!==id);
+    this.save();
+    this.refreshIngresosList();
+    this.toast('Ingreso eliminado');
+  },
+
+  // ═══════════════════════════════════════════════════
+  //  TAB: GRÁFICO MENSUAL
+  // ═══════════════════════════════════════════════════
+  renderGrafico() {
+    const years = new Set([new Date().getFullYear().toString()]);
+    [...this.data.gastos, ...this.data.ingresos].forEach(d => { if(d.fecha) years.add(d.fecha.slice(0,4)); });
+    const sortedYears = [...years].sort((a,b)=>b-a);
+
+    document.getElementById('tab-grafico').innerHTML = `
+      <div class="card">
+        <div class="row-between">
+          <div class="sec-title" style="margin:0;border:none">Evolución mensual</div>
+          <div class="year-sel">
+            <label style="margin:0">Año:</label>
+            <select id="yr-sel">
+              ${sortedYears.map(y=>`<option value="${y}"${y===this.st.year.toString()?' selected':''}>${y}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="mode-bar">
+          <button class="mode-btn${this.st.chartMode==='bar'?' active':''}" onclick="App.setMode('bar')">📊 Barras G/I</button>
+          <button class="mode-btn${this.st.chartMode==='line'?' active':''}" onclick="App.setMode('line')">📈 Línea acumulada</button>
+          <button class="mode-btn${this.st.chartMode==='stacked'?' active':''}" onclick="App.setMode('stacked')">📦 Apilado por categoría</button>
+        </div>
+        <div class="chart-box h400"><canvas id="chart-mensual"></canvas></div>
+      </div>`;
+
+    document.getElementById('yr-sel').addEventListener('change', e => {
+      this.st.year = parseInt(e.target.value);
+      this.buildMensualChart();
+    });
+
+    this.buildMensualChart();
+  },
+
+  setMode(mode) {
+    this.st.chartMode = mode;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.classList.toggle('active',
+        (mode==='bar' && b.textContent.includes('Barras G')) ||
+        (mode==='line' && b.textContent.includes('Línea')) ||
+        (mode==='stacked' && b.textContent.includes('Apilado'))
+      );
+    });
+    this.buildMensualChart();
+  },
+
+  buildMensualChart() {
+    const year = this.st.year;
+    const gasM  = Array(12).fill(0);
+    const ingM  = Array(12).fill(0);
+    const catM  = {};
+
+    this.data.gastos.filter(g=>g.fecha?.startsWith(year)).forEach(g => {
+      const m = parseInt(g.fecha.slice(5,7))-1;
+      gasM[m] += g.importe;
+      if (!catM[g.categoria]) catM[g.categoria] = Array(12).fill(0);
+      catM[g.categoria][m] += g.importe;
+    });
+    this.data.ingresos.filter(i=>i.fecha?.startsWith(year)).forEach(i => {
+      const m = parseInt(i.fecha.slice(5,7))-1;
+      ingM[m] += i.importe;
+    });
+
+    this.killChart('mensual');
+    const canvas = document.getElementById('chart-mensual');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    const grid  = 'rgba(48,54,61,.8)';
+    const ticks = '#8b949e';
+    const base  = {
+      responsive:true, maintainAspectRatio:false,
+      plugins: {
+        legend: { labels:{ color:ticks }},
+        tooltip: { callbacks:{ label: c=>` ${c.dataset.label}: ${this.eur(c.raw)}` }}
+      },
+      scales: {
+        x: { ticks:{color:ticks}, grid:{color:grid}},
+        y: { ticks:{color:ticks, callback:v=>v.toLocaleString('es-ES')+' €'}, grid:{color:grid}}
+      }
+    };
+
+    const mode = this.st.chartMode;
+
+    if (mode==='bar') {
+      this.charts['mensual'] = new Chart(ctx,{
+        type:'bar', data:{ labels:MESES, datasets:[
+          { label:'Gastos',   data:gasM, backgroundColor:'rgba(248,81,73,.7)',  borderColor:'#f85149', borderWidth:1 },
+          { label:'Ingresos', data:ingM, backgroundColor:'rgba(63,185,80,.7)', borderColor:'#3fb950', borderWidth:1 },
+        ]}, options:base
+      });
+
+    } else if (mode==='line') {
+      let cg=0, ci=0;
+      const cumG = gasM.map(v=>(cg+=v));
+      const cumI = ingM.map(v=>(ci+=v));
+      const bal  = cumG.map((g,i)=>cumI[i]-g);
+      this.charts['mensual'] = new Chart(ctx,{
+        type:'line', data:{ labels:MESES, datasets:[
+          { label:'Gastos acum.',   data:cumG, borderColor:'#f85149', backgroundColor:'rgba(248,81,73,.08)', tension:.3, fill:true },
+          { label:'Ingresos acum.', data:cumI, borderColor:'#3fb950', backgroundColor:'rgba(63,185,80,.08)',  tension:.3, fill:true },
+          { label:'Balance acum.',  data:bal,  borderColor:'#58a6ff', backgroundColor:'transparent', tension:.3, borderDash:[5,5] },
+        ]}, options:base
+      });
+
+    } else {
+      const cats = Object.keys(catM);
+      this.charts['mensual'] = new Chart(ctx,{
+        type:'bar',
+        data:{ labels:MESES, datasets: cats.map((cat,i)=>({
+          label: cat, data: catM[cat],
+          backgroundColor: this.colorFor(i), stack:'g'
+        }))},
+        options:{ ...base, scales:{
+          x:{ ...base.scales.x, stacked:true },
+          y:{ ...base.scales.y, stacked:true }
+        }}
+      });
+    }
+  },
+
+  // ═══════════════════════════════════════════════════
+  //  TAB: CATEGORÍAS
+  // ═══════════════════════════════════════════════════
+  renderCategorias() {
+    document.getElementById('tab-categorias').innerHTML = `
+      <div class="g2">
+        <div class="card">
+          <div class="sec-title">Añadir categoría</div>
+          <form id="form-cat">
+            <div class="fg"><label>Nombre *</label>
+              <input type="text" id="cn" placeholder="Ej: Seguros y trámites" required></div>
+            <button type="submit" class="btn btn-red">➕ Añadir categoría</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="sec-title">Categorías actuales <span class="badge">${this.data.categorias.length}</span></div>
+          <div id="cat-list"></div>
+        </div>
+      </div>`;
+
+    document.getElementById('form-cat').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('cn').value.trim();
+      if (!name) return;
+      if (this.data.categorias.includes(name)) { this.toast('Categoría ya existente', true); return; }
+      this.data.categorias.push(name);
+      this.save();
+      document.getElementById('cn').value='';
+      this.refreshCatList();
+      this.toast('Categoría añadida ✓');
+    });
+
+    this.refreshCatList();
+  },
+
+  refreshCatList() {
+    const el = document.getElementById('cat-list');
+    if (!el) return;
+    el.innerHTML = this.data.categorias.map((cat,i)=>{
+      const n = this.data.gastos.filter(g=>g.categoria===cat).length;
+      return `<div class="cat-item">
+        <div class="cat-item-left">
+          <span class="cat-dot" style="background:${this.colorFor(i)}"></span>
+          ${this.esc(cat)}
+          ${n>0?`<span class="badge">${n} gasto${n!==1?'s':''}</span>`:''}
+        </div>
+        <button class="del-btn" onclick="App.delCat(${i})">🗑</button>
+      </div>`;
+    }).join('') || '<div class="empty">No hay categorías</div>';
+  },
+
+  delCat(idx) {
+    const cat = this.data.categorias[idx];
+    if (!cat) return;
+    const n = this.data.gastos.filter(g=>g.categoria===cat).length;
+    let msg = `¿Eliminar la categoría "${cat}"?`;
+    if (n>0) msg += ` Tiene ${n} gasto${n!==1?'s':''} asociado${n!==1?'s':''} (no se eliminarán).`;
+    if (!confirm(msg)) return;
+    this.data.categorias.splice(idx,1);
+    this.save();
+    this.refreshCatList();
+    this.toast('Categoría eliminada');
+  },
+
+  // ═══════════════════════════════════════════════════
+  //  TAB: EXPORTAR
+  // ═══════════════════════════════════════════════════
+  renderExportar() {
+    const g = this.data.gastos.length, i = this.data.ingresos.length;
+    document.getElementById('tab-exportar').innerHTML = `
+      <div class="card export-center">
+        <div class="ico">📊</div>
+        <h2 style="font-size:1.3rem">Exportar a Excel</h2>
+        <p>Genera un archivo <strong>.xlsx</strong> con tres hojas:<br>
+          <strong>Gastos</strong> · <strong>Ingresos</strong> · <strong>Resumen por categorías</strong><br>
+          con todos los datos registrados hasta la fecha.</p>
+        <button class="btn btn-orange" style="font-size:.95rem;padding:.75rem 2rem" onclick="App.exportExcel()">
+          📥 Descargar Excel
+        </button>
+        <div style="font-size:.78rem;color:var(--muted)">
+          ${g} gasto${g!==1?'s':''} · ${i} ingreso${i!==1?'s':''} · ${this.data.categorias.length} categorías
+        </div>
+      </div>`;
+  },
+
+  exportExcel() {
+    if (!window.XLSX) { this.toast('SheetJS no disponible', true); return; }
+    const wb = XLSX.utils.book_new();
+
+    // Sheet 1: Gastos
+    const gRows = [['Fecha','Descripción','Categoría','Pagador','Moneda','Importe original','Tipo cambio','Importe (€)'],
+      ...this.data.gastos
+        .slice().sort((a,b)=>a.fecha.localeCompare(b.fecha))
+        .map(g=>[
+          this.fDate(g.fecha), g.descripcion, g.categoria, g.pagador||'—',
+          g.moneda||'EUR', g.importeOrig??g.importe, g.moneda&&g.moneda!=='EUR'?g.cambio:1, g.importe
+        ])
+    ];
+    const ws1 = XLSX.utils.aoa_to_sheet(gRows);
+    ws1['!cols'] = [{wch:12},{wch:36},{wch:24},{wch:13},{wch:8},{wch:16},{wch:13},{wch:13}];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Gastos');
+
+    // Sheet 2: Ingresos
+    const iRows = [['Fecha','Descripción','Importe (€)'],
+      ...this.data.ingresos
+        .slice().sort((a,b)=>a.fecha.localeCompare(b.fecha))
+        .map(i=>[this.fDate(i.fecha), i.descripcion, i.importe])
+    ];
+    const ws2 = XLSX.utils.aoa_to_sheet(iRows);
+    ws2['!cols'] = [{wch:12},{wch:45},{wch:14}];
+    XLSX.utils.book_append_sheet(wb, ws2, 'Ingresos');
+
+    // Sheet 3: Resumen
+    const bycat = this.byCategory();
+    const totalG = Object.values(bycat).reduce((s,v)=>s+v,0);
+    const totalI = this.data.ingresos.reduce((s,i)=>s+i.importe,0);
+    const liq = this.calcLiquidacion();
+    const deudaTexto = Math.abs(liq.diff) < 0.01
+      ? 'Al día — sin deuda'
+      : liq.diff > 0
+        ? `Nano debe a Carlos: ${this.eur(Math.abs(liq.diff))}`
+        : `Carlos debe a Nano: ${this.eur(Math.abs(liq.diff))}`;
+    const rRows = [
+      ['RESUMEN POR CATEGORÍAS'],
+      [],
+      ['Categoría','Total gastos (€)','% del total'],
+      ...Object.entries(bycat).sort((a,b)=>b[1]-a[1])
+        .map(([cat,tot])=>[cat, tot, totalG>0?+((tot/totalG*100).toFixed(2)):0]),
+      [],
+      ['TOTAL GASTOS', totalG, ''],
+      ['TOTAL INGRESOS', totalI, ''],
+      ['BALANCE', totalI-totalG, ''],
+      [],
+      ['LIQUIDACIÓN CARLOS / NANO'],
+      [],
+      ['Pagado por Carlos', liq.carlos],
+      ['Pagado por Nano',   liq.nano],
+      ['Compartido (50/50)', liq.compartido],
+      ['Total expedición',  liq.total],
+      [],
+      ['Carlos ha puesto efectivamente', liq.carlosPago],
+      ['Nano ha puesto efectivamente',   liq.nanoPago],
+      [],
+      ['RESULTADO', deudaTexto],
+    ];
+    const ws3 = XLSX.utils.aoa_to_sheet(rRows);
+    ws3['!cols'] = [{wch:32},{wch:18},{wch:14}];
+    XLSX.utils.book_append_sheet(wb, ws3, 'Resumen');
+
+    XLSX.writeFile(wb, `kafarna_presupuesto_${this.today()}.xlsx`);
+    this.toast('Archivo Excel generado ✓');
+  },
+
+  // ═══════════════════════════════════════════════════
+  //  INIT
+  // ═══════════════════════════════════════════════════
+  init() {
+    this.load();
+    this.buildNav();
+    this.renderTab('resumen');
+  }
+};
+
+App.init();
+</script>
+</body>
+</html>
