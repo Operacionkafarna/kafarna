@@ -810,7 +810,7 @@ const App = {
   renderExportar(){
     const g=this.data.gastos.length,i=this.data.ingresos.length;
     document.getElementById('tab-exportar').innerHTML=`
-      <div class="card export-center">
+      <div class="card export-center" style="margin-bottom:1.5rem">
         <div class="ico">📊</div>
         <h2 style="font-size:1.3rem">Exportar a Excel</h2>
         <p>Genera un archivo <strong>.xlsx</strong> con tres hojas:<br>
@@ -818,7 +818,55 @@ const App = {
           con todos los datos registrados hasta la fecha.</p>
         <button class="btn btn-orange" style="font-size:.95rem;padding:.75rem 2rem" onclick="App.exportExcel()">📥 Descargar Excel</button>
         <div style="font-size:.78rem;color:var(--muted)">${g} gasto${g!==1?'s':''} · ${i} ingreso${i!==1?'s':''} · ${this.data.categorias.length} categorías</div>
+      </div>
+
+      <div class="g2">
+        <div class="card export-center">
+          <div class="ico">💾</div>
+          <h2 style="font-size:1.1rem">Exportar copia de seguridad</h2>
+          <p>Descarga un archivo JSON con <strong>todos tus datos</strong>. Úsalo para hacer una copia o para cargarlos en otro dispositivo o navegador.</p>
+          <button class="btn btn-green" style="font-size:.95rem;padding:.75rem 2rem" onclick="App.exportarJSON()">💾 Descargar copia (.json)</button>
+          <div style="font-size:.78rem;color:var(--muted)">${g} gastos · ${i} ingresos · ${this.data.categorias.length} categorías</div>
+        </div>
+        <div class="card export-center">
+          <div class="ico">📂</div>
+          <h2 style="font-size:1.1rem">Importar copia de seguridad</h2>
+          <p>Carga un archivo JSON previamente exportado. <strong>Reemplazará todos los datos actuales</strong> de esta sesión.</p>
+          <label for="import-file" class="btn btn-ghost" style="font-size:.95rem;padding:.75rem 2rem;cursor:pointer">📂 Seleccionar archivo .json</label>
+          <input type="file" id="import-file" accept=".json" style="display:none" onchange="App.importarJSON(this)">
+          <div style="font-size:.78rem;color:var(--muted)" id="import-status">Ningún archivo seleccionado</div>
+        </div>
       </div>`;
+  },
+
+  exportarJSON(){
+    const json=JSON.stringify(this.data,null,2);
+    const blob=new Blob([json],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=`kafarna_datos_${this.today()}.json`;
+    a.click();URL.revokeObjectURL(url);
+    this.toast('Copia exportada ✓');
+  },
+
+  importarJSON(input){
+    const file=input.files[0];
+    if(!file)return;
+    const reader=new FileReader();
+    reader.onload=e=>{
+      try{
+        const parsed=JSON.parse(e.target.result);
+        if(!parsed.gastos||!parsed.ingresos||!parsed.categorias){
+          this.toast('Archivo no válido',true);return;
+        }
+        if(!confirm(`¿Importar datos? Esto reemplazará los ${this.data.gastos.length} gastos y ${this.data.ingresos.length} ingresos actuales.`))return;
+        this.data=parsed;
+        this.save();
+        document.getElementById('import-status').textContent=`✓ Importados: ${parsed.gastos.length} gastos, ${parsed.ingresos.length} ingresos`;
+        this.toast('Datos importados correctamente ✓');
+      }catch(_){this.toast('Error al leer el archivo',true);}
+    };
+    reader.readAsText(file);
   },
 
   exportExcel(){
