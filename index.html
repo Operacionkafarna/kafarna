@@ -1,9 +1,11 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>Operación Kafarna — Presupuesto</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
@@ -101,6 +103,10 @@ input[readonly]{opacity:.65;cursor:default}
 /* Category manage */
 .cat-item{display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;background:var(--surface2);border-radius:6px;margin-bottom:.4rem}
 .cat-item-left{display:flex;align-items:center;gap:.5rem;font-size:.875rem}
+.cat-group{margin-bottom:1.1rem}
+.cat-group:last-child{margin-bottom:0}
+.cat-group-title{font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:.5rem;display:flex;align-items:center;gap:.5rem}
+.cat-edit-grupo{flex-shrink:0;width:auto;max-width:170px}
 /* Export */
 .export-center{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3rem;gap:1rem;text-align:center}
 .export-center .ico{font-size:3rem}
@@ -174,17 +180,31 @@ input[readonly]{opacity:.65;cursor:default}
   <div id="tab-ingresos" class="tab"></div>
   <div id="tab-grafico" class="tab"></div>
   <div id="tab-categorias" class="tab"></div>
+  <div id="tab-desglose" class="tab"></div>
   <div id="tab-exportar" class="tab"></div>
 </main>
 <div class="toast" id="toast"></div>
 <script>
 // ── Constantes ─────────────────────────────────────────────────────────────
-const DEFAULT_CATS = ['Moto y vehículo','Alojamiento y comida','Equipamiento audiovisual','Visados y documentación','Marketing y redes sociales','Otros'];
+const GROUPS = [
+  {id:'preparacion',label:'🎒 Gastos preparación'},
+  {id:'viaje',label:'🏍️ Gastos viaje'},
+];
+const DEFAULT_CATS = [
+  {nombre:'Moto y vehículo',grupo:'preparacion'},
+  {nombre:'Visados y documentación',grupo:'preparacion'},
+  {nombre:'Equipamiento audiovisual',grupo:'preparacion'},
+  {nombre:'Marketing y redes sociales',grupo:'preparacion'},
+  {nombre:'Gasolina',grupo:'viaje'},
+  {nombre:'Alojamiento',grupo:'viaje'},
+  {nombre:'Comida y bebida',grupo:'viaje'},
+];
 const PALETTE = ['#f85149','#ffa657','#3fb950','#58a6ff','#bc8cff','#f78166','#79c0ff','#56d364','#e3b341','#ff7b72','#d2a8ff','#7ee787'];
 const TABS = [
   {id:'resumen',label:'📊 Resumen'},{id:'gastos',label:'💸 Gastos'},
   {id:'ingresos',label:'💰 Ingresos'},{id:'grafico',label:'📈 Gráfico Mensual'},
-  {id:'categorias',label:'🏷️ Categorías'},{id:'exportar',label:'📥 Exportar'},
+  {id:'categorias',label:'🏷️ Categorías'},{id:'desglose',label:'📋 Desglose'},
+  {id:'exportar',label:'📥 Exportar'},
 ];
 const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
@@ -248,7 +268,7 @@ const CURRENCIES = [
 const App = {
   data:{gastos:[],ingresos:[],categorias:[]},
   charts:{},
-  st:{tab:'resumen',chartMode:'bar',year:new Date().getFullYear(),editingGastoId:null},
+  st:{tab:'resumen',chartMode:'bar',year:new Date().getFullYear(),editingGastoId:null,editingCatIdx:null},
 
   // Storage
   load(){
@@ -256,15 +276,26 @@ const App = {
       const raw=localStorage.getItem('kafarna_v2');
       if(raw){
         this.data=JSON.parse(raw);
-        if(!Array.isArray(this.data.categorias)||!this.data.categorias.length)
-          this.data.categorias=[...DEFAULT_CATS];
+        this.data.categorias=this.normalizeCats(this.data.categorias);
       }else{
-        this.data={gastos:[],ingresos:[],categorias:[...DEFAULT_CATS]};
+        this.data={gastos:[],ingresos:[],categorias:DEFAULT_CATS.map(c=>({...c}))};
         this.save();
       }
-    }catch(_){this.data={gastos:[],ingresos:[],categorias:[...DEFAULT_CATS]};}
+    }catch(_){this.data={gastos:[],ingresos:[],categorias:DEFAULT_CATS.map(c=>({...c}))};}
   },
   save(){localStorage.setItem('kafarna_v2',JSON.stringify(this.data));},
+
+  // Normaliza categorías: soporta el formato antiguo (array de strings) y migra a {nombre,grupo}
+  normalizeCats(cats){
+    if(!Array.isArray(cats)||!cats.length)return DEFAULT_CATS.map(c=>({...c}));
+    if(typeof cats[0]==='string')return cats.map(nombre=>({nombre,grupo:this.guessGrupo(nombre)}));
+    return cats.map(c=>({nombre:c.nombre,grupo:c.grupo||this.guessGrupo(c.nombre)}));
+  },
+  guessGrupo(nombre){
+    const def=DEFAULT_CATS.find(c=>c.nombre===nombre);
+    return def?def.grupo:GROUPS[0].id;
+  },
+  grupoLabel(id){return GROUPS.find(g=>g.id===id)?.label||id;},
 
   // Utils
   uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2);},
@@ -297,7 +328,8 @@ const App = {
   renderTab(id){
     ({resumen:()=>this.renderResumen(),gastos:()=>this.renderGastos(),
       ingresos:()=>this.renderIngresos(),grafico:()=>this.renderGrafico(),
-      categorias:()=>this.renderCategorias(),exportar:()=>this.renderExportar()})[id]?.();
+      categorias:()=>this.renderCategorias(),desglose:()=>this.renderDesglose(),
+      exportar:()=>this.renderExportar()})[id]?.();
   },
 
   // ── RESUMEN ──────────────────────────────────────────────────────────────
@@ -391,6 +423,14 @@ const App = {
     const m={};this.data.gastos.forEach(g=>{m[g.categoria]=(m[g.categoria]||0)+g.importe;});return m;
   },
 
+  catOptionsGrouped(){
+    return GROUPS.map(g=>{
+      const opts=this.data.categorias.filter(c=>c.grupo===g.id)
+        .map(c=>`<option>${this.esc(c.nombre)}</option>`).join('');
+      return opts?`<optgroup label="${this.esc(g.label)}">${opts}</optgroup>`:'';
+    }).join('');
+  },
+
   calcLiquidacion(){
     let carlos=0,nano=0,compartido=0;
     this.data.gastos.forEach(g=>{
@@ -406,7 +446,7 @@ const App = {
 
   renderLiquidacion(){
     const{carlos,nano,compartido,total,carlosPago,nanoPago,diff}=this.calcLiquidacion();
-    const abs=Math.abs(diff);
+    const abs=Math.abs(diff)/2;
     const res=abs<0.01
       ?`<div class="liq-result equilibrado"><span class="liq-ico">✅</span> Estáis al día — no hay deuda</div>`
       :diff>0
@@ -447,7 +487,7 @@ const App = {
           <form id="form-gasto">
             <div class="fg"><label>Descripción *</label><input type="text" id="gd" placeholder="Ej: Gasolina Marruecos" required></div>
             <div class="fg"><label>Categoría *</label>
-              <select id="gc" required>${this.data.categorias.map(c=>`<option>${this.esc(c)}</option>`).join('')}</select></div>
+              <select id="gc" required>${this.catOptionsGrouped()}</select></div>
             <div class="fg"><label>Pagador *</label>
               <select id="gpag" required>
                 <option value="Carlos">Carlos</option>
@@ -481,7 +521,7 @@ const App = {
               <input type="text" id="gs" placeholder="🔍 Buscar...">
               <select id="gfc">
                 <option value="">Todas las categorías</option>
-                ${this.data.categorias.map(c=>`<option>${this.esc(c)}</option>`).join('')}
+                ${this.catOptionsGrouped()}
               </select>
             </div>
           </div>
@@ -762,12 +802,15 @@ const App = {
 
   // ── CATEGORÍAS ───────────────────────────────────────────────────────────
   renderCategorias(){
+    this.st.editingCatIdx=null;
     document.getElementById('tab-categorias').innerHTML=`
       <div class="g2">
         <div class="card">
           <div class="sec-title">Añadir categoría</div>
           <form id="form-cat">
             <div class="fg"><label>Nombre *</label><input type="text" id="cn" placeholder="Ej: Seguros" required></div>
+            <div class="fg"><label>Grupo *</label>
+              <select id="cg" required>${GROUPS.map(g=>`<option value="${g.id}">${this.esc(g.label)}</option>`).join('')}</select></div>
             <button type="submit" class="btn btn-red">➕ Añadir categoría</button>
           </form>
         </div>
@@ -779,9 +822,10 @@ const App = {
     document.getElementById('form-cat').addEventListener('submit',e=>{
       e.preventDefault();
       const name=document.getElementById('cn').value.trim();
+      const grupo=document.getElementById('cg').value;
       if(!name)return;
-      if(this.data.categorias.includes(name)){this.toast('Categoría ya existente',true);return;}
-      this.data.categorias.push(name);this.save();
+      if(this.data.categorias.some(c=>c.nombre===name)){this.toast('Categoría ya existente',true);return;}
+      this.data.categorias.push({nombre:name,grupo});this.save();
       document.getElementById('cn').value='';
       this.refreshCatList();this.toast('Categoría añadida ✓');
     });
@@ -790,21 +834,150 @@ const App = {
 
   refreshCatList(){
     const el=document.getElementById('cat-list');if(!el)return;
-    el.innerHTML=this.data.categorias.map((cat,i)=>{
-      const n=this.data.gastos.filter(g=>g.categoria===cat).length;
-      return `<div class="cat-item">
-        <div class="cat-item-left"><span class="cat-dot" style="background:${this.colorFor(i)}"></span>${this.esc(cat)}${n>0?` <span class="badge">${n} gasto${n!==1?'s':''}</span>`:''}
-        </div>
-        <button class="del-btn" onclick="App.delCat(${i})">🗑</button>
+    const arr=this.data.categorias;
+    el.innerHTML=GROUPS.map(g=>{
+      const items=arr.map((c,i)=>({...c,idx:i})).filter(c=>c.grupo===g.id);
+      const rows=items.map((cat,pos)=>{
+        const idx=cat.idx;
+        const n=this.data.gastos.filter(gs=>gs.categoria===cat.nombre).length;
+        if(this.st.editingCatIdx===idx){
+          return `<div class="cat-item">
+            <div class="cat-item-left" style="flex:1">
+              <span class="cat-dot" style="background:${this.colorFor(idx)}"></span>
+              <input type="text" id="cat-edit-input" value="${this.esc(cat.nombre)}" style="flex:1" onkeydown="if(event.key==='Enter')App.saveCatEdit(${idx});if(event.key==='Escape')App.cancelCatEdit();">
+              <select id="cat-edit-grupo" class="cat-edit-grupo">${GROUPS.map(gr=>`<option value="${gr.id}"${gr.id===cat.grupo?' selected':''}>${this.esc(gr.label)}</option>`).join('')}</select>
+            </div>
+            <div style="display:flex;gap:.2rem">
+              <button class="edit-btn" onclick="App.saveCatEdit(${idx})" title="Guardar">💾</button>
+              <button class="del-btn" onclick="App.cancelCatEdit()" title="Cancelar">✕</button>
+            </div>
+          </div>`;
+        }
+        return `<div class="cat-item">
+          <div class="cat-item-left"><span class="cat-dot" style="background:${this.colorFor(idx)}"></span>${this.esc(cat.nombre)}${n>0?` <span class="badge">${n} gasto${n!==1?'s':''}</span>`:''}
+          </div>
+          <div style="display:flex;gap:.2rem;align-items:center">
+            <button class="edit-btn" onclick="App.moveCat(${idx},-1)" title="Subir" style="${pos===0?'opacity:.3;pointer-events:none':''}">⬆️</button>
+            <button class="edit-btn" onclick="App.moveCat(${idx},1)" title="Bajar" style="${pos===items.length-1?'opacity:.3;pointer-events:none':''}">⬇️</button>
+            <button class="edit-btn" onclick="App.startCatEdit(${idx})" title="Editar">✏️</button>
+            <button class="del-btn" onclick="App.delCat(${idx})" title="Eliminar">🗑</button>
+          </div>
+        </div>`;
+      }).join('')||'<div class="empty" style="padding:1rem">Sin categorías en este grupo</div>';
+      return `<div class="cat-group">
+        <div class="cat-group-title">${this.esc(g.label)} <span class="badge">${items.length}</span></div>
+        ${rows}
       </div>`;
-    }).join('')||'<div class="empty">No hay categorías</div>';
+    }).join('');
+    if(this.st.editingCatIdx!==null){
+      const inp=document.getElementById('cat-edit-input');
+      if(inp){inp.focus();inp.select();}
+    }
+  },
+
+  startCatEdit(idx){
+    this.st.editingCatIdx=idx;
+    this.refreshCatList();
+  },
+
+  cancelCatEdit(){
+    this.st.editingCatIdx=null;
+    this.refreshCatList();
+  },
+
+  saveCatEdit(idx){
+    const input=document.getElementById('cat-edit-input');
+    const grupoSel=document.getElementById('cat-edit-grupo');
+    const cat=this.data.categorias[idx];
+    if(!input||!cat)return;
+    const newName=input.value.trim();
+    const newGrupo=grupoSel?grupoSel.value:cat.grupo;
+    const oldName=cat.nombre;
+    if(!newName){this.toast('El nombre no puede estar vacío',true);return;}
+    if(newName!==oldName&&this.data.categorias.some((c,i)=>i!==idx&&c.nombre===newName)){this.toast('Ya existe esa categoría',true);return;}
+    if(newName!==oldName)this.data.gastos.forEach(g=>{if(g.categoria===oldName)g.categoria=newName;});
+    cat.nombre=newName;cat.grupo=newGrupo;
+    this.save();
+    this.toast('Categoría actualizada ✓');
+    this.st.editingCatIdx=null;
+    this.refreshCatList();
+  },
+
+  moveCat(idx,dir){
+    const arr=this.data.categorias;
+    const cat=arr[idx];if(!cat)return;
+    const idxs=arr.map((c,i)=>c.grupo===cat.grupo?i:-1).filter(i=>i!==-1);
+    const pos=idxs.indexOf(idx);
+    const newPos=pos+dir;
+    if(newPos<0||newPos>=idxs.length)return;
+    const j=idxs[newPos];
+    [arr[idx],arr[j]]=[arr[j],arr[idx]];
+    this.save();
+    this.refreshCatList();
   },
 
   delCat(idx){
     const cat=this.data.categorias[idx];if(!cat)return;
-    const n=this.data.gastos.filter(g=>g.categoria===cat).length;
-    if(!confirm(`¿Eliminar "${cat}"?${n>0?` Tiene ${n} gasto${n!==1?'s':''} asociado${n!==1?'s':''}.`:''}`))return;
+    const n=this.data.gastos.filter(g=>g.categoria===cat.nombre).length;
+    if(!confirm(`¿Eliminar "${cat.nombre}"?${n>0?` Tiene ${n} gasto${n!==1?'s':''} asociado${n!==1?'s':''}.`:''}`))return;
     this.data.categorias.splice(idx,1);this.save();this.refreshCatList();this.toast('Categoría eliminada');
+  },
+
+  // ── DESGLOSE ─────────────────────────────────────────────────────────────
+  renderDesglose(){
+    const totalG=this.data.gastos.reduce((s,g)=>s+g.importe,0);
+    const groupBlocks=GROUPS.map(g=>{
+      const catsInGroup=this.data.categorias.filter(c=>c.grupo===g.id);
+      let groupTotal=0;
+      const catBlocks=catsInGroup.map((cat,ci)=>{
+        const items=this.data.gastos.filter(x=>x.categoria===cat.nombre).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+        if(!items.length)return '';
+        const catTotal=items.reduce((s,x)=>s+x.importe,0);
+        groupTotal+=catTotal;
+        const col=this.colorFor(ci);
+        const accId=`desg-${g.id}-${ci}`;
+        const pct=totalG>0?(catTotal/totalG*100).toFixed(1):0;
+        const rows=items.map(x=>{
+          const hasConv=x.moneda&&x.moneda!=='EUR';
+          const origStr=hasConv?`<span style="font-size:.7rem;color:var(--muted)">${(x.importeOrig||x.importe).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} ${x.moneda}</span>`:'';
+          return `<div class="acc-li">
+            <span class="acc-li-desc">${this.esc(x.descripcion)}</span>
+            <span class="acc-li-date">${this.fDate(x.fecha)}</span>
+            <span class="tag-pag ${this.pagClass(x.pagador)}" style="font-size:.7rem">${this.esc(x.pagador||'—')}</span>
+            ${origStr}
+            <span class="acc-li-amt">-${this.eur(x.importe)}</span>
+          </div>`;
+        }).join('');
+        return `<div class="acc-item">
+          <div class="acc-header" onclick="App.toggleAcc('${accId}')">
+            <span class="cat-dot" style="background:${col}"></span>
+            <span class="acc-cat">${this.esc(cat.nombre)}</span>
+            <span class="badge">${items.length} gasto${items.length!==1?'s':''}</span>
+            <span class="acc-pct">${pct}%</span>
+            <span class="acc-total">-${this.eur(catTotal)}</span>
+            <span class="acc-arrow" id="acc-arrow-${accId}">▶</span>
+          </div>
+          <div class="acc-body" id="acc-body-${accId}">
+            ${rows}
+            <div class="acc-subtotal"><span>${items.length} concepto${items.length!==1?'s':''}</span><span>Subtotal: <strong>-${this.eur(catTotal)}</strong></span></div>
+          </div>
+        </div>`;
+      }).join('');
+      const gpct=totalG>0?(groupTotal/totalG*100).toFixed(1):0;
+      return `<div class="card mb2">
+        <div class="row-between" style="margin-bottom:${catBlocks?'.75rem':'0'}">
+          <div class="sec-title" style="margin:0;border:none;padding:0">${this.esc(g.label)}</div>
+          <div style="font-size:.85rem;display:flex;align-items:center;gap:.6rem"><span class="badge">${gpct}%</span><strong style="color:var(--danger)">-${this.eur(groupTotal)}</strong></div>
+        </div>
+        ${catBlocks||'<div class="empty">Sin gastos en este grupo</div>'}
+      </div>`;
+    }).join('');
+    document.getElementById('tab-desglose').innerHTML=`
+      <div class="totals-bar mb2" style="justify-content:space-between">
+        <span class="badge">${this.data.gastos.length} gasto${this.data.gastos.length!==1?'s':''} en total</span>
+        <span>Total general: <span class="tr">-${this.eur(totalG)}</span></span>
+      </div>
+      ${groupBlocks}`;
   },
 
   // ── EXPORTAR ─────────────────────────────────────────────────────────────
@@ -862,6 +1035,7 @@ const App = {
         }
         if(!confirm(`¿Importar datos? Esto reemplazará los ${this.data.gastos.length} gastos y ${this.data.ingresos.length} ingresos actuales.`))return;
         this.data=parsed;
+        this.data.categorias=this.normalizeCats(this.data.categorias);
         this.save();
         document.getElementById('import-status').textContent=`✓ Importados: ${parsed.gastos.length} gastos, ${parsed.ingresos.length} ingresos`;
         this.toast('Datos importados correctamente ✓');
